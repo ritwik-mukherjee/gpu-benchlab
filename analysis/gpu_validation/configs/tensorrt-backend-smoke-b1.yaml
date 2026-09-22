@@ -1,0 +1,13 @@
+name: p6-tensorrt-backend-smoke
+backend: tensorrt
+device: cuda:0
+precision: fp32
+batch_size: 1
+model:
+  name: resnet50
+  weights: IMAGENET1K_V2
+backend_options:
+  allow_build: true
+benchmark:
+  warmup_iterations: 0
+  measurement_iterations: 1

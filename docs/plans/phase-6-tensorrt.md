@@ -255,6 +255,85 @@ with raw outputs, GPU execution proof, and — only if every gate passes — a c
 benchmark matching Phase 5B's methodology exactly (batch 1 and 8, 5 repeats, 100 warmup,
 1000 measured, alternating order, 100 ms telemetry). Phase 5A/5B evidence is not touched.
 
+## 16a. Phase 6G — pre-registered methodology decisions (2026-09-22, before any run)
+
+"Alternating order" above was written by direct analogy with Phase 5B, where two backends
+alternate per repeat. TensorRT is a single backend under test, so that phrase is
+ambiguous as written. Resolved here, **before** the benchmark runs, not after seeing data:
+
+1. **Alternating order means alternating batch order across repeats** (ABBA on batch size,
+   the axis that actually varies for a single-backend matrix):
+
+   | Repeat | Order |
+   |---|---|
+   | 1 | B1 → B8 |
+   | 2 | B8 → B1 |
+   | 3 | B1 → B8 |
+   | 4 | B8 → B1 |
+   | 5 | B1 → B8 |
+
+2. **The Phase 5B containment criterion is extended to TensorRT**: host-side synchronized
+   time must be ≥ CUDA-event device time for every measured sample, exactly as already
+   required of PyTorch (`docs/runbooks/gpu-validation.md` §11's criterion list names
+   PyTorch specifically because it predates Phase 6, but the same dual-timing structure
+   — CUDA-event primary, synchronized-host secondary — applies identically to
+   `TrtCudaEventTimer`, which mirrors the PyTorch contract by design). **This is a
+   validation criterion recorded per run; a violation is reported, never used to discard
+   or alter a sample.**
+
+Both decisions apply only to the Phase 6G controlled benchmark and change nothing about
+the benchmark engine, the timing implementation, the configs' TensorRT build options, or
+Phase 5A/5B's published evidence.
+
+## 16b. Phase 6G — results summary and limitations (2026-09-22, working evidence)
+
+Recorded after the controlled benchmark ran on the L4 and after an independent,
+from-scratch re-derivation of every statistic from `raw.json` (numpy/stdlib only, no
+`gpu_benchlab` code, no reuse of `trajectory.py`) confirmed zero discrepancies against
+`results/phase6/controlled/`. **Not yet published** — this section documents the working
+evidence tree, not `results/published/`.
+
+**Headline (host raw evidence, both timing series recorded per run):**
+
+| Batch | p50 | p90 | p99 | Spread | Throughput |
+|---|---|---|---|---|---|
+| 1 | 3.240 ms | 3.244 ms | 3.254 ms | 0.034% | 308.6 samples/s |
+| 8 | **7.495 ms** | 7.582 ms | 7.654 ms | 2.12% | 1066.9 samples/s |
+
+**Engine provenance.** All 10 runs (2 batches × 5 repeats) reused the single engine
+already validated in Phase 6E — `engine_sha256 20670508aebc2464c3633aa46f937520432d7fb7d7198a007f1c7844ebecb9bc`,
+`build_identity 2f1c5499720c388ade4c0fd7ec535134c20febb9aadb50d38de66ab3ee40f7aa`. **Zero
+engine builds occurred during Phase 6G**; confirmed both by `engine_built_this_run: false`
+in every run's recorded settings and by the unchanged engine-cache directory before and
+after the benchmark.
+
+**Batch-8 settle-index irregularity.** Settle indices across the 5 batch-8 repeats:
+r1=160, r2=10, r3=730, r4=10, r5=130 — 3 of 5 exceed the configured 100-iteration warmup
+(`warmup_sufficient: false`). Batch 1 settles at k=0 in all 5 repeats. **MEASURED
+OBSERVATION**, from full (not the 300-iteration-capped) block-median trajectories: r1 and
+r5 undershoot through most of warmup then briefly overshoot before settling; r3
+oscillates between roughly 0.97× and 1.02× its reference for most of the measured window,
+damping out only in its final ~270 iterations — a real, visible transient/oscillation,
+not an artifact of the settle-index arithmetic. **Cause is not established**: GPU clock
+and power telemetry are indistinguishable between the fast- and slow-settling repeats
+(all five sit in the same 1260–1305 MHz power-capped band), and no per-iteration
+timestamp exists in the stored evidence to correlate against the 100 ms telemetry
+sampling, so no finer-grained correlation is possible from what was collected. **Does not
+invalidate the benchmark**: the phenomenon is already reflected in, not hidden from, the
+reported spread (2.12%, well under the 5% gate) — no run's drift exceeds 2%, and
+containment holds with 0 violations across all 10,000 measured samples in both cells.
+Consistent with the identical finding already published for Phase 5B (19 of 20 runs there
+also failed this same criterion and were published as measured), this project treats
+settle-index ≤ warmup as a diagnostic property to report in full, not a
+publication-blocking gate.
+
+**Provenance note on `git_dirty: true`.** Every one of the 10 results records
+`git_dirty: true`, caused solely by the untracked
+`analysis/gpu_validation/configs/tensorrt-backend-smoke-b1.yaml` present in the working
+tree throughout the session — no tracked source, config, or engine-build file was
+modified. Confirmed via `git status --short -uall` on the L4 immediately before and after
+the benchmark.
+
 ## 17. Explicitly NOT implemented in this phase
 
 FP16, INT8, TF32-enabled benchmark cells, mixed precision, DLA, refit, weight streaming,
