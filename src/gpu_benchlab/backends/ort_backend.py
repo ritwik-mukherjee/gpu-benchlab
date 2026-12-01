@@ -528,7 +528,8 @@ class OnnxRuntimeBackend(Backend):
     def make_timer(self) -> Timer:
         # session.run returns after execution completes. On CPU that is plainly
         # synchronous. On the CUDA EP it relies on ORT synchronizing its stream at
-        # the end of Run (the default) -- unverified on NVIDIA hardware.
+        # the end of Run (the default), verified on an NVIDIA L4 with a control that
+        # could detect a missing sync (docs/limitations.md section 1).
         self._settings["timing_note"] = (
             "host wall clock around session.run; ORT returns after execution completes"
             + (

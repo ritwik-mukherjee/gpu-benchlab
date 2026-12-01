@@ -6,9 +6,13 @@ What this backend guarantees:
 
 * **The same canonical ONNX artifact** every other backend uses, by SHA-256. TensorRT
   never gets its own export path.
-* **The engine build is not inference.** Building happens in the ``build`` lifecycle
-  phase and is recorded as ``engine_build_ms``; deserialization, context creation and
-  buffer allocation happen in ``prepare``. None of it is inside the measured loop.
+* **The engine build is not inference.** The ``build`` lifecycle phase (recorded as
+  ``engine_build_ms``) covers the engine-cache lookup and hash check, the build itself
+  when no matching engine is cached, deserialization and execution-context creation.
+  So ``engine_build_ms`` is non-zero even when ``engine_built_this_run`` is False; the
+  deserialization share is recorded separately as ``engine_deserialization_ms``. Buffer
+  allocation, input upload and the sanity pass happen in ``prepare``. None of it is
+  inside the measured loop.
 * **FP32 means IEEE FP32.** TensorRT 11 enables ``BuilderFlag.TF32`` by default, so an
   engine built without clearing it is TF32. The precision policy is applied at build
   time, recorded in the engine manifest, and re-recorded on every result.
