@@ -76,9 +76,9 @@ dev = [
 gpu-bench = "gpu_benchlab.cli.main:app"
 
 [project.urls]
-Homepage = "https://github.com/your-org/gpu-inference-benchmarking-lab"
-Documentation = "https://github.com/your-org/gpu-inference-benchmarking-lab/tree/main/docs"
-Issues = "https://github.com/your-org/gpu-inference-benchmarking-lab/issues"
+Homepage = "https://github.com/ritwik-mukherjee/gpu-benchlab"
+Documentation = "https://github.com/ritwik-mukherjee/gpu-benchlab/tree/main/docs"
+Issues = "https://github.com/ritwik-mukherjee/gpu-benchlab/issues"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/gpu_benchlab"]

@@ -108,8 +108,8 @@ gpu-bench hardware
 ## 7. Installation
 
 ```bash
-git clone <repository-url>
-cd gpu-inference-benchmarking-lab
+git clone https://github.com/ritwik-mukherjee/gpu-benchlab.git
+cd gpu-benchlab
 ```
 
 With [uv](https://docs.astral.sh/uv/) (recommended):
