@@ -714,3 +714,117 @@ commit from Windows only. A plain `git status` there also leaves an unremovable
 
 Phase 6A: a read-only TensorRT environment probe on the L4, run manually. Nothing is
 installed and no CUDA or driver component is touched until its output is reviewed.
+
+---
+
+## 2026-09-22 — Phase 6A–6G: TensorRT executed on the NVIDIA L4
+
+*Written 2026-12-01, after the fact, from the published evidence and the 2026-09-22
+handoff notes. Where a step left no evidence of its own, this entry says so rather than
+filling the gap.*
+
+### Before the hardware: two latent defects fixed (`6ddd555`, now `79c6437`)
+
+- **A refused enqueue would have produced fake samples.** `execute_async_v3` returns
+  `False` instead of raising. Unchecked, the CUDA-event timer would have timed an empty
+  stream — a near-zero sample the 10×-median anomaly check cannot see. `execute()` now
+  raises, so the run is recorded `failed` with zero samples.
+- **The engine cache ignored three build settings** (`optimization_level`,
+  `workspace_bytes`, `disable_timing_cache`), so a sweep over any of them would have
+  measured one engine under several labels. A `build_identity` hash over every
+  build-affecting setting is now in the filename and the manifest (manifest schema 1.1).
+
+### Phase 6A — environment probe (read-only)
+
+Per the handoff notes: TensorRT not installed, no `libnvinfer`, no `trtexec`, and a
+`pip install --dry-run` against NVIDIA's index resolved `tensorrt-cu13==11.3.0.99` and
+`cuda-python==13.4.1` on the L4 (glibc 2.39, Python 3.12.3, driver 580.159.04,
+CUDA 13). The `[tensorrt]` pins were set to that (`24afe32`, now `f29550b`). No probe
+output is committed.
+
+### Phase 6B–6D — install, parse, build, single inference
+
+These stages left **no published evidence of their own**. What shows they succeeded is
+downstream: the engine manifest and the 6E report. TensorRT 11.3.0.99 parsed the
+canonical ONNX (SHA-256 `7084761c…`) into a strongly typed 126-layer network and built
+a 104,546,180-byte IEEE FP32 engine in 16.7 s, profile batch 1/8/8, optimization level
+3. The manifest records `tf32_enabled_by_default: true` and `tf32_flag_after_policy:
+false`: TensorRT really does default to TF32, and the policy really cleared it.
+
+### Phase 6E — correctness gate: passed
+
+Unchanged Phase 4 tolerance, batches {1,4,8} × seeds {0,1,2}:
+
+| Comparison | Result | max \|Δ\| | worst / bound |
+|---|---|---|---|
+| PyTorch CPU vs TensorRT FP32 | 9/9 | 4.41e-6 | 0.7% |
+| PyTorch CUDA vs TensorRT FP32 | 9/9 | 3.70e-6 | 0.6% |
+| ORT CUDA vs TensorRT FP32 | 9/9 | 4.83e-4 | 69.7% |
+| PyTorch CPU vs TensorRT **TF32** (control) | 0/9, as required | 5.24e-3 | 7.8× |
+| FP16 negative control | rejected, as required | — | 11.9× |
+
+Top-1 agreement was 100% in every row, including both controls, which is again why
+top-1 alone is not a correctness check. Same-process repeats were bitwise identical.
+TensorRT FP32 sits ~1e-6 from PyTorch, and ORT CUDA ~5e-4 from both: the ORT CUDA EP is
+the outlier among the three GPU paths, still inside the bound.
+
+### Phase 6G — controlled benchmark
+
+Batch 1 and 8, 5 repeats, 100 warmup + 1000 measured iterations, device-resident I/O,
+batch order alternating (decided before the runs, plan §16a). One cached engine served
+all 10 runs, with zero builds.
+
+| Batch | p50, CUDA events | p50, host clock | Spread | Telemetry |
+|---|---|---|---|---|
+| 1 | 3.240 ms | 3.251 ms | 0.034% | 2040 MHz, no event flag, ~61 W |
+| 8 | 7.495 ms | 7.507 ms | 2.12% | `SwPowerCap` throughout, median 1275 MHz |
+
+All `ok`, no anomaly notes, zero containment violations, drift ≤ 0.65%. Three of five
+batch-8 runs report `warmup_sufficient: false`. The batch-8 per-run medians rise
+steadily in run order (7.378 → 7.537 ms) as the GPU warms — an association, not a
+tested cause.
+
+### What this does not establish
+
+- **No like-for-like comparison with Phase 5B.** TensorRT used one engine optimised for
+  batch 8 at both batch sizes, ran in a different session, and alternated batch order
+  rather than backend order. No cross-backend ratio is published.
+- **Not captured:** which shared objects TensorRT loaded, a `pip freeze`, a
+  `CUDA_VISIBLE_DEVICES=""` no-fallback run, an on-GPU input-identity check, or whether
+  rebuilding the engine reproduces it. All listed in `limitations.md` §2.
+
+---
+
+## 2026-12-01 — Documentation reconciled with the Phase 6G evidence
+
+The evidence was committed (`78ee5b7`), but README, roadmap, limitations, CHANGELOG and
+this log still said no TensorRT had ever run. The Phase 6G write-up (plan §16a/16b and
+the smoke config, `2540440`) existed only on an unmerged branch; it is brought onto
+this line.
+
+### Findings while reconciling
+
+1. **A mislabelled series.** The 6G README called its headline numbers "host-side";
+   they are the CUDA-event series. The host-clock values (the basis Phase 5B uses) are
+   ~0.3% higher. Label corrected in the README, which is Markdown; no data file changed.
+2. **Provenance hashes no longer resolve.** The history was rewritten (authorship only;
+   every tree identical), and only the rewritten history is on GitHub. Every
+   `git_commit` in published evidence
+   now names an unreachable commit. Recorded old → new by tree hash in
+   `docs/provenance-commit-map.md`.
+3. **Two docstrings described code that does not exist.** The TensorRT backend and the
+   CHANGELOG said deserialization happens in `prepare`; it happens in `build()`, so a
+   run's `engine_build_ms` includes cache verification and deserialization even when
+   nothing is built (1.47 s in a 6G run with `engine_built_this_run: false`). The ORT
+   timer comment still called the CUDA-EP sync "unverified". Both corrected; no
+   behaviour changed.
+
+### Verification
+
+On the Windows dev box: `pytest` 495 passed, `ruff check`, `ruff format --check` and
+`mypy --strict` clean. Both reproduction commands added to the 6G README were executed
+against the published files.
+
+### Next
+
+The three-backend analysis (roadmap, step 1), then closing the Phase 6 evidence gaps.

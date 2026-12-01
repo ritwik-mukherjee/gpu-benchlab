@@ -6,7 +6,47 @@ All notable changes to this project are documented here. Format follows
 
 ## [Unreleased]
 
-### Added — Phase 6: TensorRT backend (implemented, **not validated on any GPU**)
+### Changed — documentation reconciled with the Phase 6G evidence (2026-12-01)
+
+- README, roadmap, limitations, architecture, `docs/environment.md`, the Phase 6 plan
+  header and the `[tensorrt]` comment in `pyproject.toml` no longer say TensorRT is
+  unexecuted. Phase 6 is marked complete; `limitations.md` gains §3c (what qualifies the
+  TensorRT numbers) and lists what the Phase 6 evidence did **not** capture.
+- Phase 6G plan sections §16a/§16b and `analysis/gpu_validation/configs/
+  tensorrt-backend-smoke-b1.yaml` (written 2026-09-22 on an unmerged branch) are brought
+  onto the main line.
+- **Phase 6G evidence README (Markdown only; no data file changed):** the headline table
+  was captioned "Host-side series" but holds the CUDA-event series — corrected, and the
+  synchronized host-clock values added beside it (p50 3.251 ms / 7.507 ms). Added a
+  telemetry summary, the batch-8 drift-across-repeats observation, the empty
+  "Reproducing" section, and a note on commit hashes.
+- New `docs/provenance-commit-map.md`: every `git_commit` in published evidence predates
+  an authorship-only history rewrite and is unreachable; each is mapped to the current
+  commit with the identical tree.
+- Corrected two comments that contradicted the code: TensorRT deserialization happens
+  in `build()`, not `prepare()` (so `engine_build_ms` includes it even when no engine is
+  built), and the ORT CUDA-EP end-of-Run sync is verified, not "unverified".
+
+### Added — Phase 6E/6G: TensorRT executed on an NVIDIA L4 (2026-09-22)
+
+- **Correctness gate passed** under the unchanged Phase 4 tolerance: TensorRT IEEE FP32
+  vs PyTorch CPU, PyTorch CUDA and ORT CUDA, 9/9 each; a TF32 engine (0/9, 7.8× the
+  bound) and the FP16 control (11.9×) are both rejected.
+- **Controlled benchmark**, batch 1 and 8 × 5 repeats, one engine (profile 1/8/8), zero
+  builds during measurement. p50 (CUDA events): 3.240 ms and 7.495 ms. Evidence:
+  `results/published/2026-09-22-phase6g-l4-tensorrt/` (`78ee5b7`).
+- `[tensorrt]` extra pinned to `tensorrt-cu13==11.3.0.99` and `cuda-python==13.4.1`
+  after the Phase 6A dry-run resolution on the L4 (`24afe32`, now `f29550b`).
+
+### Fixed — TensorRT, before its first real run (`6ddd555`, now `79c6437`)
+
+- A refused enqueue (`execute_async_v3` returning `False`) is now an error. Previously
+  it would have been timed as an empty, near-zero iteration.
+- The engine cache now keys on every build-affecting setting (`build_identity`), so an
+  engine built with one `optimization_level`, workspace or timing-cache setting is never
+  reused for another. Engine manifest schema 1.0 → 1.1.
+
+### Added — Phase 6: TensorRT backend (implemented, **not validated on any GPU** — *as of 2026-09-20; superseded by the entries above*)
 
 - **A third backend compiled from the same canonical ONNX artifact**, by SHA-256, that
   ONNX Runtime consumes — TensorRT gets no export path of its own.
