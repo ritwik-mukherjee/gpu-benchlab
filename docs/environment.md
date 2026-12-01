@@ -100,10 +100,13 @@ detects this and reports `unavailable` (docs/decisions/0007).
 uv pip install -e ".[tensorrt]"
 ```
 
-**Nothing below has been executed.** No TensorRT has been installed by this project on
-any machine. Phase 6A verified the package selection on the actual NVIDIA L4 environment
-(CUDA 13, Python 3.12, driver r580), but installation and TensorRT execution remain out
-of scope until the next phase.
+**Executed on the NVIDIA L4 (2026-09-22).** TensorRT 11.3.0.99 built and ran engines
+there (CUDA 13, Python 3.12.3, driver 580.159.04); the version is recorded in every
+Phase 6G result and in the 6E correctness report. **Not recorded:** the exact install
+command and the resolved package set — the Phase 6G evidence has no `pip freeze` — so
+the pins below are the declared ones, consistent with but not proven by that run.
+Phase 6A had resolved this package selection against NVIDIA's index on the same VM
+beforehand.
 
 **Version: `tensorrt-cu13==11.3.0.99`, pinned exactly, not floored.** The CUDA-13 variant
 is intentional: Phase 6A resolved it successfully against NVIDIA's index on the verified
@@ -134,8 +137,8 @@ uv pip install tensorrt-cu12
 **Known limitations of this route.**
 
 - **No `trtexec`** and no C++ headers: the pip wheels ship the runtime and Python
-  bindings only. Every check Phase 6 needs is reachable through the Python API, and the
-  absence is recorded in the evidence rather than worked around.
+  bindings only. Every check Phase 6 needs is reachable through the Python API. The
+  Phase 6A probe observed the absence on the L4; nothing works around it.
 - The Debian package pulls CUDA toolkit components and can move the system CUDA stack;
   the tar package needs manual `LD_LIBRARY_PATH` surgery, which is exactly the
   library-resolution failure mode ONNX Runtime already demonstrated here. Neither is

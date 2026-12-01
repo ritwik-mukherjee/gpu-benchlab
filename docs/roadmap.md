@@ -13,7 +13,7 @@ exists — it is done when it has been executed and its output verified.
 | **4** | ONNX Runtime backend: CUDA EP, explicit provider recording | **Complete** — export reproducible; CPU EP and CUDA EP both executed and verified against PyTorch on real hardware |
 | **5A** | First NVIDIA hardware validation (NVML, CUDA events, correctness, ORT CUDA EP, telemetry, controlled benchmark) | **Complete** — NVIDIA L4, 2026-09-20; evidence in `results/published/2026-09-20-phase5a-l4/` |
 | **5B** | Controlled PyTorch vs ONNX Runtime rerun under unified inputs | **Complete** — NVIDIA L4, 2026-09-20; evidence in `results/published/2026-09-20-phase5b-l4-controlled-inputs/` |
-| **6** | TensorRT backend: ONNX→engine build, serialization, inference | **Implemented, not validated** — backend, engine-build layer, correctness gate, controlled configs and 37 tests are committed (`3ad58be`…`077e036`). Every test runs against a mocked TensorRT; **no TensorRT library has ever been executed by this project**. Phase 6A (real-environment probe) and Phase 6G (controlled benchmark) are outstanding |
+| **6** | TensorRT backend: ONNX→engine build, serialization, inference | **Complete** — NVIDIA L4, 2026-09-22, TensorRT 11.3.0.99: correctness gate passed (6E), controlled benchmark at batch 1 and 8 (6G); evidence in `results/published/2026-09-22-phase6g-l4-tensorrt/` |
 | 7 | Experiment runner: YAML configs, batch/precision matrices; in-process GPU telemetry sampling during a run (utilisation, VRAM, power, temperature) | Planned |
 | 8 | Comparison engine: baselines, speedups, derived metrics | Planned |
 | 9 | Dashboard: experiment browser, filtering, graphs | Planned |
@@ -23,17 +23,18 @@ exists — it is done when it has been executed and its output verified.
 
 ## Immediate next steps
 
-1. **Phase 6A — TensorRT environment probe (read-only).** On the L4 VM, establish
-   which TensorRT release installs against driver 580.159.04 / CUDA 13.0, which shared
-   objects it actually loads, and whether `trtexec` exists on the pip route. Nothing is
-   installed into the benchmark venv, and no CUDA/driver change is made, until this is
-   reported. The dependency pins in `pyproject.toml` are **declared, not verified**.
-2. **Phase 6B–6F — execute the committed TensorRT path.** Parse, build, deserialize,
-   run once, then the correctness gate against PyTorch and ONNX Runtime. The code exists;
-   none of it has met a real TensorRT library. A failure at any gate stops the phase.
-3. **Phase 6G — controlled benchmark.** Only after every gate passes, and only with the
-   Phase 5B methodology unchanged, into a new evidence directory. Phase 5A and 5B
-   evidence is never touched.
+1. **Three-backend analysis.** Report PyTorch, ONNX Runtime and TensorRT side by side
+   at batch 1 and 8 from the stored Phase 5B and 6G samples (p50/p90/p95/p99, mean,
+   stddev, throughput, spread, warmup sufficiency, telemetry), on the host-clock basis
+   all three share. Name every difference in conditions — TensorRT's single opt-batch-8
+   engine, different sessions, and unequal clocks under the 72 W cap — and do not
+   declare a winner.
+2. **Close the Phase 6 gaps** listed in `docs/limitations.md` §2: no record of which
+   TensorRT shared objects were loaded, no `CUDA_VISIBLE_DEVICES=""` run for TensorRT,
+   no on-GPU input-identity check for TensorRT, and no engine-rebuild reproducibility
+   test.
+3. **Phase 7 — experiment runner.** Matrices over batch, precision and repeats from one
+   YAML file, with in-process telemetry.
 
 **On phase numbering.** TensorRT is **Phase 6**: that is what the commit messages, the
 plan (`docs/plans/phase-6-tensorrt.md`), the planned evidence directory name and the

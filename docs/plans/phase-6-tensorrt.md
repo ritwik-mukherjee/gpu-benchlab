@@ -1,12 +1,18 @@
 # Phase 6 — TensorRT backend (plan)
 
-**Status (updated 2026-09-20): sections 4–11 and 15 are IMPLEMENTED IN CODE and
-committed (`3ad58be`…`077e036`); nothing here is a result.** Every TensorRT test runs
-against a mocked `FakeTrt`/`FakeCudart`, so **no TensorRT library has been installed or
-executed by this project**. Phase 6A verified the CUDA-13 dependency selection against
-the actual NVIDIA L4 environment; installation and the library probe remain outstanding,
-as does **section 16 / Phase 6G** (the controlled benchmark and its evidence directory).
-Written 2026-09-20 against TensorRT 11.3.0 documentation and the actual L4 VM.
+**Status (updated 2026-12-01): executed on an NVIDIA L4 on 2026-09-22.** TensorRT
+11.3.0.99 (as reported by `tensorrt.__version__` in every result) ran on the L4, an IEEE
+FP32 engine was built, the
+Phase 6E correctness gate passed every check, and the Phase 6G controlled benchmark ran.
+Evidence: `results/published/2026-09-22-phase6g-l4-tensorrt/`. Sections 16a and 16b
+below record the Phase 6G decisions and results. What the evidence does **not** cover is
+listed in `docs/limitations.md` §2 and §4.
+
+*Historical status (2026-09-20), kept as written:* sections 4–11 and 15 were implemented
+in code (`3ad58be`…`077e036`, now `9eabbbc`…`14bc924` — see
+`docs/provenance-commit-map.md`) and tested only against a mocked
+`FakeTrt`/`FakeCudart`. Written 2026-09-20 against TensorRT 11.3.0 documentation and the
+actual L4 VM.
 
 Goal: a third backend that consumes the *same* canonical ONNX artifact as ONNX Runtime,
 proves correctness against PyTorch before any performance claim, and plugs into the
@@ -290,8 +296,14 @@ Phase 5A/5B's published evidence.
 Recorded after the controlled benchmark ran on the L4 and after an independent,
 from-scratch re-derivation of every statistic from `raw.json` (numpy/stdlib only, no
 `gpu_benchlab` code, no reuse of `trajectory.py`) confirmed zero discrepancies against
-`results/phase6/controlled/`. **Not yet published** — this section documents the working
-evidence tree, not `results/published/`.
+`results/phase6/controlled/`. *Written before publication, against the working evidence
+tree on the L4.* The same files were later published — byte-identical, per the SHA-256
+check recorded in that directory's README — in
+`results/published/2026-09-22-phase6g-l4-tensorrt/` (commit `78ee5b7`).
+
+*Note added 2026-12-01:* the p50/p90/p99 values below are the **CUDA-event (primary)**
+series. The synchronized host-clock series, which is the one comparable with the
+Phase 5B host-side tables, is 3.251 ms (batch 1) and 7.507 ms (batch 8) at p50.
 
 **Headline (host raw evidence, both timing series recorded per run):**
 

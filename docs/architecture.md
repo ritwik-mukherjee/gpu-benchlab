@@ -70,8 +70,10 @@ src/gpu_benchlab/
         fake.py         simulated backend (framework testing only)
         pytorch.py      eager PyTorch, CPU + CUDA; CudaEventTimer (Phase 3)
         ort_backend.py  ONNX Runtime, CPU + CUDA EP; provider verification (Phase 4)
-        (tensorrt: Phase 6, implemented but unvalidated; tensorrt_llm: Phase 10)
+        tensorrt_backend.py  TensorRT engine from the canonical ONNX; CUDA events (Phase 6)
+        (tensorrt_llm: Phase 10)
     export/        Phase 4 — ONNX export + manifest; PyTorch-vs-ORT correctness check
+                   Phase 6 — tensorrt_build.py: engine build, cache identity, manifest
     models/        Phase 3 — model registry and pinned-weights verification
         registry.py     name -> architecture, expected params, shapes, pinned weights
         weights.py      stdlib download + SHA-256 verification

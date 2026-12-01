@@ -58,9 +58,9 @@ onnx-export = ["torch>=2.4", "torchvision>=0.19", "onnx>=1.23", "onnxscript>=0.7
 # cuda-python supplies `cuda.bindings.runtime` (device buffers, streams, events), which
 # export/tensorrt_build.py imports directly. Pin it to the CUDA 13 release verified by
 # Phase 6A alongside the CUDA-13 TensorRT package variant.
-# NOT RUNTIME-VALIDATED: no TensorRT has been installed or executed by this project yet.
-# Phase 6A verified the CUDA-13 selection on the actual NVIDIA L4 environment; installation
-# and TensorRT execution remain intentionally out of scope until the next phase.
+# TensorRT 11.3.0.99 ran on the NVIDIA L4 for Phase 6E/6G (2026-09-22). The resolved
+# package set was not captured in that evidence, so these pins are declared, consistent
+# with the recorded TensorRT version but not proven by it.
 tensorrt = ["tensorrt-cu13==11.3.0.99", "cuda-python==13.4.1"]
 
 # --- Development ---------------------------------------------------------------------

@@ -3,7 +3,8 @@
 This document exists so that no reader has to guess what has actually been verified.
 It is updated whenever something is implemented but not executed on real hardware.
 
-Last updated: 2026-09-20 (Phase 5B: controlled PyTorch vs ONNX Runtime rerun).
+Last updated: 2026-12-01 (Phase 6: TensorRT executed on the L4; documentation brought
+in line with the published Phase 6G evidence).
 
 ---
 
@@ -16,8 +17,8 @@ blurred.
 |---|---|---|---|
 | **A** | **Real CPU measurements** | Yes | PyTorch and ONNX Runtime (CPU EP) ResNet-50 on the development laptop's CPU, plus the PyTorch-vs-ORT correctness reports. Evidence: `results/published/2026-09-18-phase3-cpu-resnet50/`, `results/published/2026-09-19-phase4-onnx/`. Stamped `device_kind: cpu`, stored under `cpu-` prefixes, carry a CPU note. **Not GPU performance.** |
 | **B** | **Simulated measurements** | Yes | The `fake` backend. Stamped `is_simulated: true`, `timing_mechanism: scripted`, `sim-` prefixes. **Not measurements of anything.** |
-| **C** | **CUDA functionality: implemented, only fake/structurally tested** | Yes | What remains in §2: multi-GPU enumeration, OOM handling, FP16/BF16 execution, the legacy TF32 branch, TensorRT and the LLM path. Tested against patched CUDA queries and fake APIs. |
-| **D** | **NVIDIA hardware measurements** | **Yes, since 2026-09-20** | One NVIDIA L4 (g2-standard-4, driver 580.159.04, CUDA 13.0, torch 2.14.0+cu130, onnxruntime-gpu 1.30.0), ResNet-50 FP32 at batch 1 and 8, with NVML telemetry and full provenance; stamped `device_kind: cuda`. Two matrices exist: **Phase 5B** (`2026-09-20-phase5b-l4-controlled-inputs/`) is the one to cite — both backends provably received byte-identical inputs. **Phase 5A** (`2026-09-20-phase5a-l4/`) predates that fix and keeps its caveat; it also holds the validation evidence (NVML, CUDA events, correctness, ORT CUDA EP). **This is one GPU, one model, two batch sizes, FP32 only.** |
+| **C** | **CUDA functionality: implemented, only fake/structurally tested** | Yes | What remains in §2: multi-GPU enumeration, OOM handling, FP16/BF16 execution, the legacy TF32 branch, the TensorRT paths Phase 6 did not exercise, and the LLM path. Tested against patched CUDA queries and fake APIs. |
+| **D** | **NVIDIA hardware measurements** | **Yes, since 2026-09-20** | One NVIDIA L4 (g2-standard-4, driver 580.159.04, CUDA 13.0, torch 2.14.0+cu130, onnxruntime-gpu 1.30.0, TensorRT 11.3.0.99), ResNet-50 FP32 at batch 1 and 8, with `nvidia-smi` telemetry and full provenance; stamped `device_kind: cuda`. Three matrices exist: **Phase 5B** (`2026-09-20-phase5b-l4-controlled-inputs/`) is the one to cite for PyTorch vs ONNX Runtime — both backends provably received byte-identical inputs. **Phase 5A** (`2026-09-20-phase5a-l4/`) predates that fix and keeps its caveat; it also holds the validation evidence (NVML, CUDA events, correctness, ORT CUDA EP). **Phase 6G** (`2026-09-22-phase6g-l4-tensorrt/`) is TensorRT alone, with its correctness gate; its methodology differs from 5B (§3c). **This is one GPU, one model, two batch sizes, FP32 only.** |
 
 The development machine (Intel Core i7-8565U, Intel UHD 620 only) has **no NVIDIA GPU**;
 GPU work runs on a cloud L4 instance.
@@ -57,6 +58,9 @@ GPU work runs on a cloud L4 instance.
 | **GPU correctness, CPU vs CUDA and PyTorch vs ORT** | 9/9 in each comparison under the unchanged Phase 4 tolerance (max \|Δ\| 4.65e-6 CPU-vs-CUDA, 4.83e-4 PyTorch-vs-ORT), top-1/top-5 100%, FP16 control rejected. **TF32 measured:** 11.8–14.7× the tolerance while top-1 stayed 100%, so the tolerance detects TF32 and top-1 alone does not |
 | **First GPU benchmark, ResNet-50 FP32 on an L4** | 20 controlled runs (2 backends × batch 1 and 8 × 5 repeats, alternating order), all `ok`, no anomalies, run-to-run spread 1.66–4.90%, with 100 ms NVML telemetry. Evidence: `results/published/2026-09-20-phase5a-l4/` |
 | **Controlled rerun under unified inputs (Phase 5B)** | The same matrix at commit `a02c94f`, with both backends' device inputs proven byte-identical on the GPU beforehand. 20/20 `ok`, no anomalies, drift ≤1.53%, zero containment violations. Medians moved by −1.22% to +0.27% versus Phase 5A — smaller than each cell's spread — and the backend ordering and its reversal with batch size were unchanged. **One cell missed the stability gate: PyTorch batch 1 at 5.87% spread**, with clocks pinned at 2040 MHz and no power-cap flag, so the cause is unestablished. Evidence: `results/published/2026-09-20-phase5b-l4-controlled-inputs/` |
+| **TensorRT engine build, IEEE FP32, on an L4** | TensorRT 11.3.0.99 built a 104,546,180-byte engine in 16.7 s from the canonical ONNX (SHA-256 `7084761c…`), strongly typed, 126 layers, profile batch 1/8/8. The manifest records `tf32_enabled_by_default: true` and `tf32_flag_after_policy: false`, so the TF32 trap was real and the policy cleared it. Evidence: `2026-09-22-phase6g-l4-tensorrt/engine-provenance/` |
+| **TensorRT correctness (Phase 6E)** | Unchanged Phase 4 tolerance, batches {1,4,8} × seeds {0,1,2}: TensorRT FP32 vs PyTorch CPU 9/9 (max \|Δ\| 4.41e-6), vs PyTorch CUDA 9/9 (3.70e-6), vs ORT CUDA 9/9 (4.83e-4, 69.7% of the bound), top-1 100%. **Negative controls:** a TF32 engine failed 0/9 against the CPU reference (7.8× the bound) and the FP16 control was rejected (11.9×) — while top-1 stayed 100% in both. Produced by `analysis/gpu_validation/correctness_tensorrt.py`, which drives the build layer with its own CUDA plumbing rather than `TensorRtBackend` |
+| **TensorRT controlled benchmark (Phase 6G)** | 10 runs (batch 1 and 8 × 5 repeats, batch order alternating), all `ok`, no anomaly notes, one cached engine and zero builds, device-resident I/O, zero containment violations (host ≥ event in every sample), drift ≤ 0.65%, spread 0.034% (b1) and 2.12% (b8). Evidence: `results/published/2026-09-22-phase6g-l4-tensorrt/` |
 | **NVML success path on a real GPU** | Executed on an NVIDIA L4 (2026-09-20): detection OK, and 19 fields compared with `nvidia-smi` taken either side of the reading. All static fields matched exactly (name, UUID, PCI bus ID, serial, capability 8.9, total memory, 72 W limit, max clocks, persistence, compute mode); dynamic fields fell inside the bracket. Two findings, both now documented: `nvmlDeviceGetNumGpuCores` returns CUDA cores (7424), not SMs (58); and NVML's `used` memory includes driver-reserved memory (493,748,224 B where `nvidia-smi` shows 0 MiB) |
 
 ## 1b. Why the test count differs between machines
@@ -72,9 +76,13 @@ so the tests would otherwise assert something the machine cannot produce.
 | Phase 5A, NVIDIA L4 (2026-09-20, commit `ded3dea`) | 423 | 416 | **7** |
 | After this cleanup, CPU dev box | 438 | 438 | 0 |
 | After this cleanup, NVIDIA L4 | 438 | 431 | **7** |
+| After Phase 6 code, CPU dev box (2026-12-01) | 495 | 495 | 0 |
 
 No test was deleted, disabled or weakened: 416 + 7 = 423 and 431 + 7 = 438. The growth
-from 423 to 438 is 3 tests for `preload_cuda_libraries` and 12 for input identity.
+from 423 to 438 is 3 tests for `preload_cuda_libraries` and 12 for input identity. The
+growth to 495 is the TensorRT suite (`tests/unit/test_tensorrt.py`, 53 collected) plus
+TensorRT cases added to `test_input_identity.py` and `test_run_cli.py`. **Whether the full 495-test
+suite was run on the L4 is not recorded** in the Phase 6G evidence.
 
 | Skipped on a CUDA machine | Asserts | Replaced on hardware by |
 |---|---|---|
@@ -88,7 +96,7 @@ Both environments are exercised in CI: the GitHub runners are CPU-only, so they 
 in `results/published/2026-09-20-phase5a-l4/`. A reviewer who sees a skip should read its
 reason string — each one names the environment assumption it depends on.
 
-## 2. What has NOT been executed on real NVIDIA hardware (category C)
+## 2. What has NOT been executed on real NVIDIA hardware (category C), and evidence gaps
 
 Implemented and structurally tested; **unverified**. The procedure and pre-registered
 success criteria are in [runbooks/gpu-validation.md](runbooks/gpu-validation.md);
@@ -108,6 +116,12 @@ did **not** cover.
 | Legacy `allow_tf32` branch (torch < 2.9) | **Not tested at all** — the installed torch has the new API | Whether the fallback works |
 | ~~**ONNX Runtime CUDA EP**~~ | **Validated on an L4 — see §1** | TensorRT EP; multi-stream; CUDA graphs |
 | ~~PyTorch-vs-ORT correctness **on CUDA**~~ | **Validated on an L4 — see §1** | Other models and precisions |
+| ~~TensorRT build, correctness and benchmark~~ | **Executed on an L4 — see §1** | Everything listed in the rows below |
+| Which TensorRT / CUDA shared objects were loaded, and exact package versions | Not recorded. The Phase 6G evidence has no list of loaded libraries and no `env/` directory (`pip freeze`, `nvidia-smi -q`), which 5A and 5B both have. Each result does embed the `EnvironmentReport`, and the correctness report records TensorRT 11.3.0.99, torch 2.14.0+cu130 and onnxruntime 1.30.0 | Whether the engine ran on the wheel-supplied libraries or a system copy — the trap that broke ORT in Phase 5A |
+| TensorRT no-fallback with CUDA hidden | Unit-tested with a fake (`cudaGetDeviceCount` error → `unavailable`); no `CUDA_VISIBLE_DEVICES=""` run is in the evidence | The real runtime's behaviour |
+| TensorRT on-GPU input identity | The backend uses `core.inputs.synthetic_input` (covered by `test_input_identity.py` against a fake); the 6E correctness agreement with PyTorch is indirect evidence. No on-GPU byte comparison like Phase 5B's | A direct proof that the device buffer holds the canonical bytes |
+| Engine-build reproducibility | Not tested. No timing cache is supplied, so tactic selection may differ between builds | Whether two builds give the same bytes or the same latency |
+| TensorRT with a batch-matched profile, other precisions, `optimization_level`/workspace sweeps, CUDA graphs | Not executed | Everything |
 
 **Semantics of CUDA-event time, stated so it is not misread later.** The primary
 CUDA sample is device time between two events on the stream. If the host launches
@@ -186,16 +200,36 @@ exists so the gap can be quantified rather than assumed.
 - **Graphs are not identical:** ORT executes 122 nodes on CUDA where the CPU EP fused
   the same model to 58.
 
-## 4. Not yet implemented, and one thing implemented but unvalidated
+## 3c. TensorRT measurements on the L4 — what qualifies them (category D)
 
-**Implemented, never executed (category C):** the **TensorRT backend (Phase 6)**. The
-engine-build layer, backend, correctness gate, controlled configs and 37 tests are
-committed, but every one of those tests runs against a mocked `FakeTrt`/`FakeCudart`.
-**No TensorRT library has been installed or executed by this project**, so there is no
-TensorRT measurement, no engine, and no evidence directory. The `[tensorrt]` extra pins
-`tensorrt-cu13==11.3.0.99` and `cuda-python==13.4.1`. Phase 6A selected the CUDA-13
-variant from the verified NVIDIA L4 environment, but it has not yet been installed or
-runtime-validated by this project.
+- **They are real**, stamped `device_kind: cuda`, and measure one L4 for ResNet-50 IEEE
+  FP32 at batch 1 and 8, TensorRT 11.3.0.99.
+- **One engine serves both batch sizes.** Its optimization profile is min 1 / opt 8 /
+  max 8, so the batch-1 number is *not* from a batch-1-optimised engine. PyTorch and ORT
+  have no equivalent setting. Re-state this wherever the batch-1 figure appears.
+- **Not a like-for-like comparison with Phase 5B.** Different session (2026-09-22 vs
+  2026-09-20), TensorRT measured alone with batch order alternating rather than
+  interleaved with the other backends, and the profile difference above. The 6G README
+  calculates no cross-phase speedup, and none should be quoted without these conditions.
+- **Use the right series.** The CUDA-event series is primary. Phase 5B's tables use
+  host-clock time for both backends, so TensorRT's comparable figures are its
+  synchronized host series (p50 3.251 ms at batch 1, 7.507 ms at batch 8). The 6G README
+  originally mislabelled the event series as host-side; corrected 2026-12-01.
+- **Power and clocks.** *Measured:* batch 1 held 2040 MHz with no event flag (median
+  61.3 W); batch 8 carried `SwPowerCap` on every busy sample at a median 1275 MHz.
+  *Interpretation:* the same pattern as PyTorch in 5A/5B — clocks differ between cells,
+  so part of any latency difference may reflect that. No causal direction was tested.
+- **Batch-8 drift across repeats.** *Measured:* per-run medians rose 7.378 → 7.537 ms
+  in run order, which is nearly all of the 2.12% spread; GPU temperature rose over the
+  same ~2 minutes. Association only.
+- **Warmup.** 3 of 5 batch-8 runs report `warmup_sufficient: false` (settle indices 160,
+  730, 130); batch 1 settles at 0 in every run. The same ±2% rule caveat as Phase 5B
+  applies (§6).
+- **Provenance hashes predate a history rewrite.** `git_commit: 24afe32` in the runs is
+  commit `f29550b` today (`docs/provenance-commit-map.md`), and the runs record
+  `git_dirty: true` from one untracked smoke config.
+
+## 4. Not yet implemented
 
 **Not implemented:** Phases 7–12 — the experiment runner (matrices, repeats) and
 in-process telemetry sampling during a run, the comparison engine, dashboard, reports,
@@ -212,6 +246,11 @@ Phase 4 scope, and FP16/INT8/TF32 TensorRT cells are out of Phase 6 scope. See
   WSL2 has historically had reduced functionality.
 
 ## 6. Methodological caveats
+
+- **Provenance across the history rewrite.** Every `git_commit` stored in published
+  evidence names a commit that is no longer on any branch; the code is unchanged and the
+  mapping is in [provenance-commit-map.md](provenance-commit-map.md). Once the old
+  objects are garbage-collected, that table is the only record.
 
 - **The 10-warmup default is now known to be backend-dependent.** On the L4 it is
   adequate for PyTorch (first 10 iterations within 0.6–2.0% of steady state) and
