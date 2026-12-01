@@ -22,6 +22,13 @@ was caused solely by the then-untracked TensorRT backend smoke config sitting in
 working tree at benchmark time; no tracked source, config, or engine-build file differed
 from commit `24afe32`. This is expected and does not affect the measurements.
 
+**Commit hashes after the history rewrite (note added 2026-12-01).** The repository's
+history was later rewritten (authorship metadata only; every tree is unchanged), so
+`24afe32` and `5679b98` are no longer reachable from any branch. The same code is
+`f29550b` and `2540440` respectively, matched by identical tree hash. Full table:
+`docs/provenance-commit-map.md`. The evidence files still carry the original hashes and
+are not edited.
+
 ## Engine provenance
 
 - **The FP32 TensorRT engine used for every Phase 6G controlled run:**
@@ -54,7 +61,8 @@ from commit `24afe32`. This is expected and does not affect the measurements.
 
 ## Headline results
 
-Host-side series. Each cell is 5 independent runs of 1000 measured iterations.
+**CUDA-event series (primary).** Each cell is 5 independent runs of 1000 measured
+iterations.
 
 | Batch | p50 (median of 5 runs) | p90 | p99 | Throughput |
 |---|---|---|---|---|
@@ -62,13 +70,32 @@ Host-side series. Each cell is 5 independent runs of 1000 measured iterations.
 | 8 | **7.495 ms** | 7.582 ms | 7.654 ms | 1066.9 samples/s |
 
 p90/p99 are the medians of the per-run values; percentiles are never pooled across runs.
+Throughput is `batch_size / mean latency`, using the median of the five per-run means.
+
+*Correction (2026-12-01).* This table was originally captioned "Host-side series". The
+values are the **CUDA-event** series: they match `latency_ms` in every `raw.json` and
+the `median_ms` column of `analysis/controlled.json`. No number changed; only the label
+was wrong.
+
+**Synchronized host-clock series (secondary).** This is the basis the Phase 5A/5B
+tables use ("host-side series for both backends"), recomputed from
+`secondary_latency_ms` in the same `raw.json` files with the same method:
+
+| Batch | p50 (median of 5 runs) | p90 | p99 | Spread |
+|---|---|---|---|---|
+| 1 | 3.251 ms | 3.257 ms | 3.268 ms | 0.035% |
+| 8 | 7.507 ms | 7.594 ms | 7.667 ms | 2.09% |
+
+Host time exceeded event time by a median of 0.010–0.011 ms per iteration at batch 1
+and 0.012–0.013 ms at batch 8 (`median_host_minus_event_ms` in
+`analysis/controlled.json`).
 
 **Stability:**
 
 | Condition | Result |
 |---|---|
 | run-to-run spread | Batch 1: **0.034%** · Batch 8: **2.12%** (both ≤ 5% gate) |
-| within-run drift | ≤ 2% in every run |
+| within-run drift | ≤ 2% in every run (largest: 0.65%, batch 8) |
 | host/device containment violations | 0 (across all measured samples, both cells) |
 | thermal slowdown flags | none (no `HwThermal`/`SwThermal` in any run) |
 
@@ -94,6 +121,27 @@ hidden from, the reported spread (2.12%, well under the 5% gate); no run's drift
 runs there also failed an equivalent criterion and were published as measured), this
 project treats settle-index ≤ warmup as a diagnostic property to report in full, not a
 publication-blocking gate.
+
+**MEASURED OBSERVATION (added 2026-12-01).** In run order (by `timestamp_utc`), the
+batch-8 per-run medians are 7.378, 7.419, 7.496, 7.495 and 7.537 ms (r1→r5): almost all
+of the 2.12% spread is this rise across the ~2-minute session. Batch 1 shows no such
+trend. GPU temperature also rose over the session (see below). That is an association;
+no cause was tested.
+
+## Telemetry summary (added 2026-12-01)
+
+Computed from `telemetry/*.csv`, counting only samples with GPU utilization ≥ 50%.
+`clocks_event_reasons.active` = `0x4` is `SwPowerCap`.
+
+| Cell | SM clock | Power | GPU temperature | Event reasons |
+|---|---|---|---|---|
+| Batch 1 | 2040 MHz in every busy sample | 31.1–62.9 W, median 61.3 W | 47–62 °C | none (`0x0`) in all 175 busy samples |
+| Batch 8 | 1215–2025 MHz, median 1275 MHz | 36.0–74.5 W, median 71.9 W | 51–65 °C | `SwPowerCap` (`0x4`) in all 398 busy samples |
+
+*Measured:* batch 1 ran uncapped at the maximum SM clock; batch 8 was at the 72 W
+software power cap throughout. *Interpretation (not established here):* as in Phase
+5A/5B, cells that run at different clocks are not directly comparable, and no causal
+direction between work rate and the cap was tested.
 
 ## Telemetry limitations
 
@@ -148,6 +196,29 @@ ONNX Runtime 1.30.0.
 
 ## Reproducing
 
+Re-derive the stability analysis and the telemetry summaries from the stored files:
+
+```
+python analysis/gpu_validation/trajectory.py results/published/2026-09-22-phase6g-l4-tensorrt/runs/ctl-*/*/
+python analysis/gpu_validation/telemetry_summary.py results/published/2026-09-22-phase6g-l4-tensorrt/telemetry/ctl-tensorrt-b8-r1.csv 100
+```
+
+Every statistic above can also be recomputed with no project code from `raw.json`
+(`latency_ms` = CUDA events, `secondary_latency_ms` = synchronized host clock), and the
+correctness verdicts from `correctness/outputs.npz`.
+
+Re-running the benchmark itself needs an NVIDIA GPU and the `[tensorrt]` extra
+(`docs/environment.md`). The controlled configs are
+`analysis/gpu_validation/configs/controlled-tensorrt-cuda-fp32-b{1,8}.yaml`, run in the
+batch order given in `docs/plans/phase-6-tensorrt.md` §16a:
+
+```
+gpu-bench run --config analysis/gpu_validation/configs/controlled-tensorrt-cuda-fp32-b1.yaml
+```
+
+A rebuilt engine is not expected to be byte-identical to the one recorded here: tactic
+selection is timing-dependent and no timing cache was supplied. Compare against the
+recorded `engine_sha256` and `build_identity`, not against these latencies alone.
 
 ## Integrity and security — what was actually checked
 
